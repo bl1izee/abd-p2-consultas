@@ -29,24 +29,18 @@ otra fecha), así que para contar eventos hay que usar `_id`.
 # Devuelve, por cada género: genero, n (número de artistas) y artistas (lista
 # de nombres, ORDENADA). Ordenado por n descendente y, a igualdad, por genero.
 C1 = [
-    {"$project": {
+    {"$project": { # Seleccionamos los campos que necesitamos y así no trabaja el sort con tantos datos
         "nombre": 1,
         "generos": 1
-    }},  # Seleccionamos los campos que necesitamos
-
+    }}, 
     {"$sort": {"nombre": 1}},  # Ordenamos por nombre en orden ASC
-
     {"$unwind": "$generos"},  # Descomponemos el array de géneros de cada colección
-
-    {"$group": {
-        # Agrupamos por géneros y mostramos un acumulador del número de artistas por cada género y un array con todos los artistas que tiene el género
+    {"$group": { # Agrupamos por géneros y mostramos un acumulador del número de artistas por cada género y un array con todos los artistas que tiene el género
         "_id": "$generos",
         "n": {"$sum": 1},
         "artistas": {"$push": "$nombre"}  # Creamos una lista "artistas" donde vamos agregando los nombres de los artistas
     }},
-
     {"$sort": {"n": -1, "_id": 1}},  # Ordenamos por el número de artistas en orden DESC y, en caso de igualdad, por género en orden ASC
-
     {"$project": {
         "_id": 0,
         "genero": "$_id",
@@ -114,13 +108,13 @@ C3 = [
     {"$group": {
         "_id": "$mes",
         "ingresos": {"$sum": {"$multiply": ["$precios_por_zona.precio", "$precios_por_zona.vendidas"]}},
-        "eventos": {"$addToSet": "$_id"} # Metemos los eventos que coincidan en mes en el array
+        "eventos_lista": {"$addToSet": "$_id"} # Metemos los eventos que coincidan en mes en el array
     }},
     {"$project": {
         "_id": 0,
         "mes": "$_id",
         "ingresos": {"$round": ["$ingresos", 2]},
-        "eventos": {"$size": "$eventos"}
+        "eventos": {"$size": "$eventos_lista"} # Devuelve el tamaño de la lista que guarda los eventos
     }},
     {"$sort": {"mes": 1}}
 ]
@@ -204,48 +198,43 @@ C5 = [
 # Ordenado por titulo.
 C6 = [
     {"$set": {"numeroArtistas": {"$size": "$artistas"}}},  # Creamos un nuevo atributo que tiene el número de artistas
-
     {"$match": {"numeroArtistas": {"$gt": 1}}},
-
     {"$project": {
         "titulo": 1,
         "artistas": 1,
         "recinto": 1
     }},
-
     {"$lookup": {
         "from": "artista",
         "localField": "artistas",
         "foreignField": "nombre",
         "as": "datos_artista"
     }},
-
     # Primero filtramos los subcampos que queremos conservar de datos_artista
     {"$project": {
         "_id": 1,
         "titulo": 1,
+        "recinto": 1,
         "datos_artista.nombre": 1,
         "datos_artista.pais": 1,
         "datos_artista.generos": 1
     }},
-
     {"$unwind": {"path": "$datos_artista"}},  # Desagrupamos el array
-
     {"$sort": {"datos_artista.nombre": 1}},  # Ordenamos por el nombre
-
     {"$group": {  # Volvemos a agrupar los datos, pero con los artistas ordenados
         "_id": "$_id",
-        "titulo": {"$first": "titulo"},
+        "titulo": {"$first": "$titulo"},
+        "recinto_lista": {"$addToSet": "$recinto"},
         "cartel": {"$push": {
             "nombre": "$datos_artista.nombre",
             "pais": "$datos_artista.pais",
             "generos": "$datos_artista.generos"
         }}
     }},
-
     # Después renombramos datos_artista a cartel
     {"$project": {
         "_id": 0,
+        "recinto_lista": 1,
         "titulo": 1,
         "cartel": 1
     }},
