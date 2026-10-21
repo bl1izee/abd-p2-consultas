@@ -61,7 +61,43 @@ C1 = [
 # en PORCENTAJE del aforo del recinto y redondeada a un decimal. Ordenado por
 # ocupacion_media descendente y, a igualdad, por recinto.
 C2 = [
-    # TODO
+
+    {"$lookup": {
+        "from": "recinto",
+        "localField": "recinto",
+        "foreignField": "nombre",
+        "as": "datos_recinto"
+    }},
+
+    {"$unwind": "$datos_recinto"},
+
+    {"$group": { 
+        "_id": "$recinto",
+        "eventos": {"$sum": 1},
+        "ocupacion_media": {"$avg": {
+            "$cond": {
+                "if": {"$gt": ["$datos_recinto.aforo", 0]},
+                "then": {"$multiply": [
+                    {"$divide": [
+                        "$entradas_vendidas",
+                        "$datos_recinto.aforo"
+                    ]},
+                    100
+                ]},
+                "else": None
+            }
+        }}
+    }},
+
+    {"$project": {
+        "_id": 0,
+        "recinto": "$_id",
+        "eventos": 1,
+        "ocupacion_media": {"$round": ["$ocupacion_media", 1]}
+    }},
+
+    {"$sort": {"ocupacion_media": -1, "recinto": 1}}
+
 ]
 
 # ── C3 · Ingresos por mes ───────────────────────────────────────────────────
@@ -96,7 +132,28 @@ C3 = [
 # recintos (número de recintos DISTINTOS en los que ha actuado). Ordenado por
 # actuaciones descendente y, a igualdad, por artista.
 C4 = [
-    # TODO
+    {"$unwind": "$artistas"},
+
+    {"$group": {
+        "_id": {"artista": "$artistas", "evento": "$_id"},
+        "recinto": {"$first": "$recinto"}
+    }},
+
+    {"$group": {
+        "_id": "$_id.artista",
+        "actuaciones": {"$sum": 1},
+        "recintos_lista": {"$addToSet": "$recinto"}
+    }},
+
+    {"$project": {
+        "_id": 0,
+        "artista": "$_id",
+        "actuaciones": 1,
+        "recintos": {"$size": "$recintos_lista"}
+    }},
+
+    {"$sort": {"actuaciones": -1, "artista": 1}},
+    {"$limit": 3}
 ]
 
 # ── C5 · Recintos a menos de 5 km de la Puerta del Sol ──────────────────────
@@ -104,8 +161,41 @@ C4 = [
 # El punto de referencia es [-3.7038, 40.4168].
 # Devuelve, por cada recinto: recinto, ciudad, distancia_km redondeada a dos
 # decimales, y eventos (número de eventos de ese recinto).
+
+db.recinto.create_index([("direccion_loc", "2dsphere")])
+
 C5 = [
-    # TODO
+    {
+        "$geoNear": {
+            "near": {
+                "type": "Point",
+                "coordinates": [-3.7038, 40.4168]
+            },
+            "key": "direccion_loc",
+            "distanceField": "distancia",
+            "maxDistance": 5000,
+            "spherical": True
+        }
+    },
+    {
+        "$lookup": {
+            "from": "evento",
+            "localField": "nombre",
+            "foreignField": "recinto",
+            "as": "eventos"
+        }
+    },
+    {
+        "$project": {
+            "_id": 0,
+            "recinto": "$nombre",
+            "ciudad": 1,
+            "distancia_km": {
+                "$round": [{"$divide": ["$distancia", 1000]}, 2]
+            },
+            "eventos": {"$size": "$eventos"}
+        }
+    }
 ]
 
 # ── C6 · Cartel completo de los eventos con varios artistas ─────────────────
@@ -170,7 +260,45 @@ C6 = [
 # Devuelve, por franja: franja y eventos. Ordenado por eventos descendente y,
 # a igualdad, por franja.
 C7 = [
-    # TODO
+    {
+        "$lookup": {
+            "from": "recinto",
+            "localField": "recinto",
+            "foreignField": "nombre",
+            "as": "datos_recinto"
+        }
+    },
+    {"$unwind": "$datos_recinto"},
+    {
+        "$set": {
+            "ocupacion": {
+                "$divide": ["$entradas_vendidas", "$datos_recinto.aforo"]
+            }
+        }
+    },
+    {
+        "$group": {
+            "_id": {
+                "$switch": {
+                    "branches": [
+                        {"case": {"$gte": ["$ocupacion", 0.99]}, "then": "agotado"},
+                        {"case": {"$gte": ["$ocupacion", 0.85]}, "then": "alta"},
+                        {"case": {"$gte": ["$ocupacion", 0.70]}, "then": "media"}
+                    ],
+                    "default": "baja"
+                }
+            },
+            "eventos": {"$sum": 1}
+        }
+    },
+    {
+        "$project": {
+            "_id": 0,
+            "franja": "$_id",
+            "eventos": 1
+        }
+    },
+    {"$sort": {"eventos": -1, "franja": 1}}
 ]
 
 # ── C8 · Informe materializado por recinto ──────────────────────────────────
