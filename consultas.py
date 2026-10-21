@@ -29,7 +29,29 @@ otra fecha), así que para contar eventos hay que usar `_id`.
 # Devuelve, por cada género: genero, n (número de artistas) y artistas (lista
 # de nombres, ORDENADA). Ordenado por n descendente y, a igualdad, por genero.
 C1 = [
-    # TODO
+    {"$project": { 
+    "nombre": 1, 
+    "generos": 1 
+    }}, # Seleccionamos los campos que necesitamos
+
+    {"$sort": { "nombre": 1 }}, # Ordenamos por nombre en orden ASC
+
+    {"$unwind": "$generos"}, # Descomponemos el array de generos de cada colección
+
+    {"$group": { # Agrupamos por generos y mostramos un acumulador del número de artistas por cada género y un array con todos los artistas que tiene el género
+    "_id": "$generos",
+    "n": { "$sum": 1 },
+    "artistas": { "$push": "$nombre" } # Creamos una lista "artistas" donde vamos agregando los nombres de los artistas
+    }},
+
+    {"$sort": { "n": -1, "_id": 1 }}, # Ordenamos por el número de artistas en orden DESC y, en caso de igualdad, por género en orden ASC
+
+    {"$project": {
+    "_id": 0,
+    "genero": "$_id",
+    "n": 1,
+    "artistas": 1
+    }}
 ]
 
 # ── C2 · Ocupación media por recinto ────────────────────────────────────────
@@ -47,7 +69,24 @@ C2 = [
 # Devuelve, por cada mes: mes (formato "AAAA-MM"), ingresos redondeados a dos
 # decimales y eventos (número de eventos de ese mes). Ordenado por mes.
 C3 = [
-    # TODO
+    {"$project": {
+        "mes": {"$dateToString": {"format": "%Y-%m", "date": "$fecha"}},
+        "precios_por_zona": 1
+    }},
+    {"$sort": {"fecha": 1}},
+    {"$unwind": "$precios_por_zona"},
+    {"$group": {
+        "_id": "$mes",
+        "ingresos": {"$sum": {"$multiply": ["$precios_por_zona.precio", "$precios_por_zona.vendidas"]}},
+        "eventos": {"$sum": 1}
+    }},
+    {"$project": {
+        "_id": 0,
+        "mes": "$_id",
+        "ingresos": {"$round": ["$ingresos", 2]},
+        "eventos": 1
+    }},
+    {"$sort": {"mes": 1}}
 ]
 
 # ── C4 · Los tres artistas más programados ──────────────────────────────────
@@ -74,7 +113,53 @@ C5 = [
 # una lista con {nombre, pais, generos} de cada artista, ORDENADA por nombre.
 # Ordenado por titulo.
 C6 = [
-    # TODO
+    {"$set": {"numeroArtistas": {"$size": "$artistas"}}},  # Creamos un nuevo atributo que tiene el número de artistas
+
+    {"$match": {"numeroArtistas": {"$gt": 1}}},
+
+    {"$project": {
+        "titulo": 1,
+        "artistas": 1,
+        "recinto": 1
+    }},
+
+    {"$lookup": {
+        "from": "artista",
+        "localField": "artistas",
+        "foreignField": "nombre",
+        "as": "datos_artista"
+    }},
+
+    # Primero filtramos los subcampos que queremos conservar de datos_artista
+    {"$project": {
+        "_id": 1,
+        "titulo": 1,
+        "datos_artista.nombre": 1,
+        "datos_artista.pais": 1,
+        "datos_artista.generos": 1
+    }},
+
+    {"$unwind": {"path": "$datos_artista"}},  # Desagrupamos el array
+
+    {"$sort": {"datos_artista.nombre": 1}},  # Ordenamos por el nombre
+
+    {"$group": {  # Volvemos a agrupar los datos, pero con los artistas ordenados
+        "_id": "$titulo",
+        "cartel": {"$push": {
+            "nombre": "$datos_artista.nombre",
+            "pais": "$datos_artista.pais",
+            "genero": "$datos_artista.generos"
+        }}
+    }},
+
+    # Después renombramos datos_artista a cartel
+    {"$project": {
+        "_id": 0,
+        "titulo": "$_id",
+        "cartel": 1
+    }},
+
+    {"$sort": {"titulo": 1}}
 ]
 
 # ── C7 · Eventos por franja de ocupación ────────────────────────────────────
@@ -95,7 +180,52 @@ C7 = [
 # reemplazarla, de modo que se conserven los campos que se le hayan añadido
 # por fuera.
 C8 = [
-    # TODO
+    {
+    "$project": {
+        "titulo": 1,
+        "recinto": 1,
+        "mes": {"$dateToString": {"format": "%Y-%m", "date": "$fecha"}},
+        "precios_por_zona": 1
+    }
+    },
+    {"$unwind": {"path": "$precios_por_zona"}},
+    {
+        "$group": {
+            "_id": "$recinto",
+            "ingresos": {
+                "$sum": {
+                    "$multiply": ["$precios_por_zona.precio", "$precios_por_zona.vendidas"]
+                }
+            },
+            "eventos": {"$sum": 1}
+        }
+    },
+    {"$lookup": {
+        "from": "recinto",
+        "localField": "_id",
+        "foreignField": "nombre",
+        "as": "datos_recinto"
+    }},
+    {"$project": {
+        "_id": 1,
+        "ingresos": {
+            "$round": ["$ingresos", 2]
+        },
+        "eventos": 1,
+        "datos_recinto.aforo": 1
+    }},
+    {"$project": {
+        "_id": 1,
+        "ingresos": {"$round": ["$ingresos", 2]},
+        "eventos": 1,
+        "aforo": "$datos_recinto"
+    }},
+    {"$merge": {
+        "into": "informe_recintos",
+        "on": "_id",
+        "whenMatched": "merge",
+        "whenNotMatched": "insert"
+    }}
 ]
 
 
