@@ -15,7 +15,7 @@
 # cuatro modelos de EnVivo: recinto, artista, evento y asistente.
 
 # Hemos integrado los atributos/vars obligatorio también en los admitidos, esto nos ayuda mas adelante en __init__ a realizar las comprobaciones
-Recinto:
+recinto:
   required_vars:
     - nombre
     - direccion
@@ -33,7 +33,7 @@ Recinto:
     - nombre
   location_index: direccion
 
-Artista:
+artista:
   required_vars:
     - nombre
     - genero
@@ -47,7 +47,7 @@ Artista:
    - genero
    - nombre
 
-Evento:
+evento:
   required_vars:
     - titulo
     - recinto
@@ -67,7 +67,7 @@ Evento:
     - titulo
     - artistas
 
-Asistente:
+asistente:
   required_vars:
     - nombre
     - correo
