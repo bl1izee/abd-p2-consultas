@@ -56,6 +56,7 @@ C1 = [
 # ocupacion_media descendente y, a igualdad, por recinto.
 C2 = [
 
+# Unimos evento y recinto
     {"$lookup": {
         "from": "recinto",
         "localField": "recinto",
@@ -63,14 +64,16 @@ C2 = [
         "as": "datos_recinto"
     }},
 
+ # Convertimos el resultado datos_recinto en un documento
     {"$unwind": "$datos_recinto"},
 
+# Agrupamos los eventos por recinto.
     {"$group": { 
         "_id": "$recinto",
         "eventos": {"$sum": 1},
-        "ocupacion_media": {"$avg": {
+        "ocupacion_media": {"$avg": { # Ocupacion media en porcentaje
             "$cond": {
-                "if": {"$gt": ["$datos_recinto.aforo", 0]},
+                "if": {"$gt": ["$datos_recinto.aforo", 0]}, # Aforo mayor que 0
                 "then": {"$multiply": [
                     {"$divide": [
                         "$entradas_vendidas",
@@ -85,11 +88,12 @@ C2 = [
 
     {"$project": {
         "_id": 0,
-        "recinto": "$_id",
+        "recinto": "$_id", # Renombra _id como recinto
         "eventos": 1,
-        "ocupacion_media": {"$round": ["$ocupacion_media", 1]}
+        "ocupacion_media": {"$round": ["$ocupacion_media", 1]} # Redondea a 1 decimal
     }},
 
+# Ordena descendente en caso de empate alfabeticamente
     {"$sort": {"ocupacion_media": -1, "recinto": 1}}
 
 ]
@@ -125,29 +129,33 @@ C3 = [
 # recintos (número de recintos DISTINTOS en los que ha actuado). Ordenado por
 # actuaciones descendente y, a igualdad, por artista.
 C4 = [
+# Separamos los artistas de cada evento para tratarlos individualmente.
     {"$unwind": "$artistas"},
 
+# Agrupa los artistas y eventos para no repetirlos
     {"$group": {
         "_id": {"artista": "$artistas", "evento": "$_id"},
-        "recinto": {"$first": "$recinto"}
+        "recinto": {"$first": "$recinto"} # Guarda el primer recinto de cada evento
     }},
 
+# Agrupa todos los eventos de cada artista
     {"$group": {
         "_id": "$_id.artista",
         "actuaciones": {"$sum": 1},
-        "recintos_lista": {"$addToSet": "$recinto"}
+        "recintos_lista": {"$addToSet": "$recinto"} # Guarda los recintos distintos en los que ha actuado
     }},
 
     {"$project": {
         "_id": 0,
         "artista": "$_id",
         "actuaciones": 1,
-        "recintos": {"$size": "$recintos_lista"}
+        "recintos": {"$size": "$recintos_lista"} # Cuenta cuantos recintos distintos tiene en la lista
     }},
 
     {"$sort": {"actuaciones": -1, "artista": 1}},
     {"$limit": 3}
 ]
+
 
 # ── C5 · Recintos a menos de 5 km de la Puerta del Sol ──────────────────────
 # Colección: recinto
@@ -155,40 +163,35 @@ C4 = [
 # Devuelve, por cada recinto: recinto, ciudad, distancia_km redondeada a dos
 # decimales, y eventos (número de eventos de ese recinto).
 
-# db.recinto.create_index([("direccion_loc", "2dsphere")])
+# Funcion para crear el indice que use en MongoDB Compass
+# db.recinto.createIndex({ direccion_loc: "2dsphere" })
 
 C5 = [
-    {
-        "$geoNear": {
-            "near": {
-                "type": "Point",
-                "coordinates": [-3.7038, 40.4168]
-            },
-            "key": "direccion_loc",
-            "distanceField": "distancia",
-            "maxDistance": 5000,
-            "spherical": True
-        }
-    },
-    {
-        "$lookup": {
-            "from": "evento",
-            "localField": "nombre",
-            "foreignField": "recinto",
-            "as": "eventos"
-        }
-    },
-    {
-        "$project": {
-            "_id": 0,
-            "recinto": "$nombre",
-            "ciudad": 1,
-            "distancia_km": {
-                "$round": [{"$divide": ["$distancia", 1000]}, 2]
-            },
-            "eventos": {"$size": "$eventos"}
-        }
-    }
+    {"$geoNear": {
+        "near": {
+            "type": "Point",
+            "coordinates": [-3.7038, 40.4168]
+        },
+        "key": "direccion_loc", # ubicación GeoJSON
+        "distanceField": "distancia", # distancia en metros
+        "maxDistance": 5000,
+        "spherical": True
+    }},
+    {"$lookup": {
+        "from": "evento",
+        "localField": "nombre",
+        "foreignField": "recinto",
+        "as": "eventos"
+    }},
+    {"$project": {
+        "_id": 0,
+        "recinto": "$nombre",
+        "ciudad": 1,
+        "distancia_km": { # Convierte metros a kilometros
+            "$round": [{"$divide": ["$distancia", 1000]}, 2]
+        },
+        "eventos": {"$size": "$eventos"} 
+    }}
 ]
 
 # ── C6 · Cartel completo de los eventos con varios artistas ─────────────────
@@ -249,44 +252,40 @@ C6 = [
 # Devuelve, por franja: franja y eventos. Ordenado por eventos descendente y,
 # a igualdad, por franja.
 C7 = [
-    {
-        "$lookup": {
-            "from": "recinto",
-            "localField": "recinto",
-            "foreignField": "nombre",
-            "as": "datos_recinto"
-        }
-    },
+    {"$lookup": {
+        "from": "recinto",
+        "localField": "recinto",
+        "foreignField": "nombre",
+        "as": "datos_recinto"
+    }},
+# Convierte el array datos_recinto en un documento
     {"$unwind": "$datos_recinto"},
-    {
-        "$set": {
-            "ocupacion": {
-                "$divide": ["$entradas_vendidas", "$datos_recinto.aforo"]
+
+# Calcula la ocupacion del evento
+    {"$set": {
+        "ocupacion": {
+            "$divide": ["$entradas_vendidas", "$datos_recinto.aforo"]
+        }
+    }},
+# Clasificamos
+    {"$group": {
+        "_id": {
+            "$switch": {
+                "branches": [
+                    {"case": {"$gte": ["$ocupacion", 0.99]}, "then": "agotado"},
+                    {"case": {"$gte": ["$ocupacion", 0.85]}, "then": "alta"},
+                    {"case": {"$gte": ["$ocupacion", 0.70]}, "then": "media"}
+                ],
+                "default": "baja" # Menos de 70%
             }
-        }
-    },
-    {
-        "$group": {
-            "_id": {
-                "$switch": {
-                    "branches": [
-                        {"case": {"$gte": ["$ocupacion", 0.99]}, "then": "agotado"},
-                        {"case": {"$gte": ["$ocupacion", 0.85]}, "then": "alta"},
-                        {"case": {"$gte": ["$ocupacion", 0.70]}, "then": "media"}
-                    ],
-                    "default": "baja"
-                }
-            },
-            "eventos": {"$sum": 1}
-        }
-    },
-    {
-        "$project": {
-            "_id": 0,
-            "franja": "$_id",
-            "eventos": 1
-        }
-    },
+        },
+        "eventos": {"$sum": 1} # Cuenta los eventos de cada franja
+    }},
+    {"$project": {
+        "_id": 0,
+        "franja": "$_id",
+        "eventos": 1
+    }},
     {"$sort": {"eventos": -1, "franja": 1}}
 ]
 
