@@ -336,11 +336,11 @@ C8 = [
         "eventos": {"$size": "$eventos"},
         "aforo": "$datos_recinto"
     }},
-    {"$merge": {
+    {"$merge": { # Escribe en la colección informe_recinto
         "into": "informe_recintos",
         "on": "_id",
-        "whenMatched": "merge",
-        "whenNotMatched": "insert"
+        "whenMatched": "merge", # Si exist el documento se actualizan los campos necesarios
+        "whenNotMatched": "insert" # Si no existe el documento se inserta
     }}
 ]
 
