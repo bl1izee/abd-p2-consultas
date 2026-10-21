@@ -110,18 +110,17 @@ C3 = [
         "mes": {"$dateToString": {"format": "%Y-%m", "date": "$fecha"}},
         "precios_por_zona": 1
     }},
-    {"$sort": {"fecha": 1}},
     {"$unwind": "$precios_por_zona"},
     {"$group": {
         "_id": "$mes",
         "ingresos": {"$sum": {"$multiply": ["$precios_por_zona.precio", "$precios_por_zona.vendidas"]}},
-        "eventos": {"$sum": 1}
+        "eventos": {"$addToSet": "$_id"} # Metemos los eventos que coincidan en mes en el array
     }},
     {"$project": {
         "_id": 0,
         "mes": "$_id",
         "ingresos": {"$round": ["$ingresos", 2]},
-        "eventos": 1
+        "eventos": {"$size": "$eventos"}
     }},
     {"$sort": {"mes": 1}}
 ]
@@ -162,7 +161,7 @@ C4 = [
 # Devuelve, por cada recinto: recinto, ciudad, distancia_km redondeada a dos
 # decimales, y eventos (número de eventos de ese recinto).
 
-db.recinto.create_index([("direccion_loc", "2dsphere")])
+# db.recinto.create_index([("direccion_loc", "2dsphere")])
 
 C5 = [
     {
@@ -235,18 +234,19 @@ C6 = [
     {"$sort": {"datos_artista.nombre": 1}},  # Ordenamos por el nombre
 
     {"$group": {  # Volvemos a agrupar los datos, pero con los artistas ordenados
-        "_id": "$titulo",
+        "_id": "$_id",
+        "titulo": {"$first": "titulo"},
         "cartel": {"$push": {
             "nombre": "$datos_artista.nombre",
             "pais": "$datos_artista.pais",
-            "genero": "$datos_artista.generos"
+            "generos": "$datos_artista.generos"
         }}
     }},
 
     # Después renombramos datos_artista a cartel
     {"$project": {
         "_id": 0,
-        "titulo": "$_id",
+        "titulo": 1,
         "cartel": 1
     }},
 
@@ -313,7 +313,6 @@ C8 = [
     "$project": {
         "titulo": 1,
         "recinto": 1,
-        "mes": {"$dateToString": {"format": "%Y-%m", "date": "$fecha"}},
         "precios_por_zona": 1
     }
     },
@@ -326,7 +325,7 @@ C8 = [
                     "$multiply": ["$precios_por_zona.precio", "$precios_por_zona.vendidas"]
                 }
             },
-            "eventos": {"$sum": 1}
+            "eventos": {"$addToSet": "$_id"}
         }
     },
     {"$lookup": {
@@ -346,7 +345,7 @@ C8 = [
     {"$project": {
         "_id": 1,
         "ingresos": {"$round": ["$ingresos", 2]},
-        "eventos": 1,
+        "eventos": {"$size": "$eventos"},
         "aforo": "$datos_recinto"
     }},
     {"$merge": {
